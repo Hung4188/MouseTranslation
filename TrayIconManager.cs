@@ -22,7 +22,8 @@ public sealed class TrayIconManager : IDisposable
 
     public void Initialize()
     {
-        _notify.Icon = SystemIcons.Application;
+        _notify.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)
+                       ?? SystemIcons.Application;
         _notify.Text = "MouseTranslation 划词翻译";
         _notify.Visible = true;
 
