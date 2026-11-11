@@ -48,17 +48,35 @@ public sealed class DeepSeekTranslator : ITranslator
         var body = await resp.Content.ReadAsStringAsync(ct);
 
         if (!resp.IsSuccessStatusCode)
-            throw new InvalidOperationException(
-                $"翻译服务返回错误 ({(int)resp.StatusCode})：{Truncate(body, 200)}");
+            throw new InvalidOperationException(FriendlyError((int)resp.StatusCode, body));
 
-        using var doc = JsonDocument.Parse(body);
-        var content = doc.RootElement
-            .GetProperty("choices")[0]
-            .GetProperty("message")
-            .GetProperty("content")
-            .GetString();
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var content = doc.RootElement
+                .GetProperty("choices")[0]
+                .GetProperty("message")
+                .GetProperty("content")
+                .GetString();
 
-        return (content ?? "").Trim();
+            return (content ?? "").Trim();
+        }
+        catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            throw new InvalidOperationException("翻译结果解析失败：" + Truncate(body, 120));
+        }
+    }
+
+    private static string FriendlyError(int status, string body)
+    {
+        return status switch
+        {
+            401 => "API key 无效，请在设置中检查",
+            402 => "账户余额不足",
+            429 => "请求过于频繁，请稍后再试",
+            >= 500 => "翻译服务暂时不可用，请稍后再试",
+            _ => $"翻译服务返回错误 ({status})：{Truncate(body, 120)}"
+        };
     }
 
     private static string Truncate(string s, int max) => s.Length <= max ? s : s[..max];
