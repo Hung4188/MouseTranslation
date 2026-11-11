@@ -1,0 +1,28 @@
+<Window x:Class="MouseTranslation.UI.TranslationPopup"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="翻译"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Topmost="True"
+        SizeToContent="WidthAndHeight"
+        MaxWidth="496">
+    <Border Background="#F7F8FA" BorderBrush="#C9CDD4" BorderThickness="1" CornerRadius="8"
+            Padding="12,10" Margin="8">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="12" ShadowDepth="3" Opacity="0.28" Direction="270"/>
+        </Border.Effect>
+        <TextBlock x:Name="ContentText"
+                   Text="翻译中…"
+                   TextWrapping="Wrap"
+                   FontSize="14"
+                   LineHeight="20"
+                   Foreground="#1F2329"
+                   MinWidth="48"
+                   MaxWidth="440"/>
+    </Border>
+</Window>

@@ -1,0 +1,30 @@
+<Window x:Class="MouseTranslation.UI.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="MouseTranslation 设置"
+        Width="460"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="DeepSeek API Key（在 platform.deepseek.com 创建）" FontWeight="SemiBold" Margin="0,0,0,6"/>
+        <PasswordBox x:Name="KeyBox" Grid.Row="1" Height="30" VerticalContentAlignment="Center" Padding="4,0"/>
+        <TextBlock Grid.Row="2" Text="密钥使用 Windows DPAPI 加密后保存在本机，不会明文存储。" Foreground="#888888" FontSize="12" Margin="0,5,0,12"/>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="TestButton" Content="测试连接" Width="92" Height="28" Margin="0,0,8,0" Click="TestButton_Click"/>
+            <Button x:Name="SaveButton" Content="保存" Width="80" Height="28" IsDefault="True" Click="SaveButton_Click"/>
+        </StackPanel>
+
+        <TextBlock x:Name="StatusText" Grid.Row="4" Foreground="#666666" FontSize="12" Margin="0,12,0,0" TextWrapping="Wrap"/>
+    </Grid>
+</Window>
