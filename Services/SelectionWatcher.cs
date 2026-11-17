@@ -114,20 +114,33 @@ public sealed class SelectionWatcher : IDisposable
         return await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
         {
             var snap = ClipboardHelper.Capture();
-            var oldText = snap.Text ?? "";
             try
             {
+                var seqBefore = GetClipboardSequenceNumber();
                 SendCtrlC();
-                // 轮询等待目标程序把选中内容写入剪贴板；
-                // 只有内容相对复制前发生了变化才采用，否则视为复制失败，绝不误用旧内容。
-                for (int i = 0; i < 8; i++)
+
+                // 等待剪贴板序列号变化，确认 Ctrl+C 确实写入了新内容；
+                // 序列号与内容无关，即使复制的内容与之前完全相同也会自增，故无漏判。
+                bool changed = false;
+                for (int i = 0; i < 10; i++)
                 {
                     Thread.Sleep(50);
-                    var t = ClipboardHelper.GetText() ?? "";
-                    if (t.Length > 0 && !string.Equals(t, oldText, StringComparison.Ordinal))
-                        return t;
+                    if (GetClipboardSequenceNumber() != seqBefore)
+                    {
+                        changed = true;
+                        break;
+                    }
                 }
-                return null;
+                if (!changed) return null; // 剪贴板没变 → 复制失败，跳过（不误用旧内容）
+
+                // 已变化：读取文本（延迟渲染可能需要一点时间）
+                for (int j = 0; j < 4; j++)
+                {
+                    var t = ClipboardHelper.GetText();
+                    if (!string.IsNullOrEmpty(t)) return t;
+                    Thread.Sleep(30);
+                }
+                return null; // 变化了但非文本（如复制了文件/图片）
             }
             finally
             {
@@ -237,4 +250,7 @@ public sealed class SelectionWatcher : IDisposable
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
 }
