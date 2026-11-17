@@ -114,11 +114,20 @@ public sealed class SelectionWatcher : IDisposable
         return await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
         {
             var snap = ClipboardHelper.Capture();
+            var oldText = snap.Text ?? "";
             try
             {
                 SendCtrlC();
-                Thread.Sleep(120);
-                return ClipboardHelper.GetText();
+                // 轮询等待目标程序把选中内容写入剪贴板；
+                // 只有内容相对复制前发生了变化才采用，否则视为复制失败，绝不误用旧内容。
+                for (int i = 0; i < 8; i++)
+                {
+                    Thread.Sleep(50);
+                    var t = ClipboardHelper.GetText() ?? "";
+                    if (t.Length > 0 && !string.Equals(t, oldText, StringComparison.Ordinal))
+                        return t;
+                }
+                return null;
             }
             finally
             {
@@ -142,14 +151,31 @@ public sealed class SelectionWatcher : IDisposable
 
     private static void SendCtrlC()
     {
-        const byte VK_CONTROL = 0x11;
-        const byte VK_C = 0x43;
-        const uint KEYUP = 0x0002;
-        keybd_event(VK_CONTROL, 0, 0, UIntPtr.Zero);
-        keybd_event(VK_C, 0, 0, UIntPtr.Zero);
-        keybd_event(VK_C, 0, KEYUP, UIntPtr.Zero);
-        keybd_event(VK_CONTROL, 0, KEYUP, UIntPtr.Zero);
+        var inputs = new[]
+        {
+            Key(VK_CONTROL, false),
+            Key(VK_C, false),
+            Key(VK_C, true),
+            Key(VK_CONTROL, true)
+        };
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
     }
+
+    private static INPUT Key(ushort vk, bool up) => new()
+    {
+        type = INPUT_KEYBOARD,
+        U = new InputUnion
+        {
+            ki = new KEYBDINPUT
+            {
+                wVk = vk,
+                wScan = 0,
+                dwFlags = up ? KEYEVENTF_KEYUP : 0u,
+                time = 0,
+                dwExtraInfo = IntPtr.Zero
+            }
+        }
+    };
 
     public void Dispose()
     {
@@ -160,6 +186,55 @@ public sealed class SelectionWatcher : IDisposable
         _hook.Dispose();
     }
 
-    [DllImport("user32.dll")]
-    private static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
+    private const uint INPUT_KEYBOARD = 1;
+    private const ushort VK_CONTROL = 0x11;
+    private const ushort VK_C = 0x43;
+    private const uint KEYEVENTF_KEYUP = 0x0002;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct INPUT
+    {
+        public uint type;
+        public InputUnion U;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct InputUnion
+    {
+        [FieldOffset(0)] public MOUSEINPUT mi;
+        [FieldOffset(0)] public KEYBDINPUT ki;
+        [FieldOffset(0)] public HARDWAREINPUT hi;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KEYBDINPUT
+    {
+        public ushort wVk;
+        public ushort wScan;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HARDWAREINPUT
+    {
+        public uint uMsg;
+        public ushort wParamL;
+        public ushort wParamH;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 }
