@@ -111,42 +111,45 @@ public sealed class SelectionWatcher : IDisposable
 
     private async Task<string?> CaptureSelectionAsync()
     {
-        return await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+        var dispatcher = System.Windows.Application.Current.Dispatcher;
+
+        // 1) 保存旧剪贴板（UI 线程，快速）
+        var snap = await dispatcher.InvokeAsync(() => ClipboardHelper.Capture());
+
+        try
         {
-            var snap = ClipboardHelper.Capture();
-            try
-            {
-                var seqBefore = GetClipboardSequenceNumber();
-                SendCtrlC();
+            // 2) 记录序列号并发送 Ctrl+C（线程安全，无需 UI 线程）
+            var seqBefore = GetClipboardSequenceNumber();
+            SendCtrlC();
 
-                // 等待剪贴板序列号变化，确认 Ctrl+C 确实写入了新内容；
-                // 序列号与内容无关，即使复制的内容与之前完全相同也会自增，故无漏判。
-                bool changed = false;
-                for (int i = 0; i < 10; i++)
-                {
-                    Thread.Sleep(50);
-                    if (GetClipboardSequenceNumber() != seqBefore)
-                    {
-                        changed = true;
-                        break;
-                    }
-                }
-                if (!changed) return null; // 剪贴板没变 → 复制失败，跳过（不误用旧内容）
-
-                // 已变化：读取文本（延迟渲染可能需要一点时间）
-                for (int j = 0; j < 4; j++)
-                {
-                    var t = ClipboardHelper.GetText();
-                    if (!string.IsNullOrEmpty(t)) return t;
-                    Thread.Sleep(30);
-                }
-                return null; // 变化了但非文本（如复制了文件/图片）
-            }
-            finally
+            // 3) 后台轮询序列号，绝不阻塞 UI 线程，
+            //    避免低层鼠标钩子因线程阻塞超时被系统摘除、以及由此导致的输入卡顿。
+            bool changed = false;
+            for (int i = 0; i < 10; i++)
             {
-                ClipboardHelper.Restore(snap);
+                await Task.Delay(50);
+                if (GetClipboardSequenceNumber() != seqBefore)
+                {
+                    changed = true;
+                    break;
+                }
             }
-        });
+            if (!changed) return null; // 剪贴板没变 → 复制失败，跳过（不误用旧内容）
+
+            // 4) 读取文本（UI 线程，快速）
+            for (int j = 0; j < 4; j++)
+            {
+                var t = await dispatcher.InvokeAsync(() => ClipboardHelper.GetText());
+                if (!string.IsNullOrEmpty(t)) return t;
+                await Task.Delay(30);
+            }
+            return null; // 变化了但非文本（如复制了文件/图片）
+        }
+        finally
+        {
+            // 5) 恢复剪贴板（UI 线程，快速）
+            await dispatcher.InvokeAsync(() => ClipboardHelper.Restore(snap));
+        }
     }
 
     private static bool LooksLikeEnglish(string s)

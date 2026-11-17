@@ -78,7 +78,7 @@ public static class ClipboardHelper
             }
             catch (System.Runtime.InteropServices.COMException)
             {
-                Thread.Sleep(40);
+                Thread.Sleep(10);
             }
             catch (Exception)
             {
