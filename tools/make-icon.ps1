@@ -1,47 +1,63 @@
-# Generates app.ico (multi-size PNG-compressed icon) for MouseTranslation.
+# Generates app.ico (multi-size PNG-compressed icon) — Concept A: 鼠标机身 + 译
 $ErrorActionPreference = 'Stop'
 [System.Reflection.Assembly]::LoadWithPartialName('System.Drawing') | Out-Null
 
 $outIco = Join-Path $PSScriptRoot '..\app.ico'
+$FONT = 'Microsoft YaHei'
 
-function New-IconBitmap([int]$size) {
-    $bmp = New-Object System.Drawing.Bitmap($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-    $g = [System.Drawing.Graphics]::FromImage($bmp)
-    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
-    $g.Clear([System.Drawing.Color]::Transparent)
+function New-RoundedRectPath([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
+    $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $d = $r * 2
+    $p.AddArc($x, $y, $d, $d, 180, 90)
+    $p.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+    $p.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90)
+    $p.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
+    $p.CloseFigure()
+    return $p
+}
 
-    $radius = [float]($size * 0.22)
-    $d = $radius * 2.0
-    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $path.AddArc(0, 0, $d, $d, 180, 90)
-    $path.AddArc($size - $d, 0, $d, $d, 270, 90)
-    $path.AddArc($size - $d, $size - $d, $d, $d, 0, 90)
-    $path.AddArc(0, $size - $d, $d, $d, 90, 90)
-    $path.CloseFigure()
+function Draw-Icon([System.Drawing.Graphics]$g, [int]$size) {
+    $s = $size / 256.0
+    $lineW = [Math]::Max(1.0, 3.0 * $s)
 
+    # 背景：圆角方块 + 蓝紫渐变
     $rect = New-Object System.Drawing.RectangleF(0, 0, $size, $size)
-    $brush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-        $rect,
-        [System.Drawing.Color]::FromArgb(255, 77, 107, 254),
-        [System.Drawing.Color]::FromArgb(255, 43, 88, 235),
-        45.0)
-    $g.FillPath($brush, $path)
+    $bp = New-RoundedRectPath 0 0 $size $size ($size * 0.22)
+    $bg = New-Object System.Drawing.Drawing2D.LinearGradientBrush($rect, [System.Drawing.Color]::FromArgb(255, 77, 107, 254), [System.Drawing.Color]::FromArgb(255, 43, 88, 235), 45.0)
+    $g.FillPath($bg, $bp)
+    $bg.Dispose(); $bp.Dispose()
 
-    $font = New-Object System.Drawing.Font('Microsoft YaHei', [float]($size * 0.60), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
+    # 鼠标机身（俯视）：椭圆 + 左右键分隔线 + 滚轮
+    $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(255, 201, 205, 212), $lineW)
+    $g.FillEllipse([System.Drawing.Brushes]::White, (82 * $s), (62 * $s), (92 * $s), (132 * $s))
+    $g.DrawEllipse($pen, (82 * $s), (62 * $s), (92 * $s), (132 * $s))
+    $g.DrawLine($pen, (128 * $s), (70 * $s), (128 * $s), (118 * $s))
+    $wb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 217, 220, 225))
+    $wp = New-RoundedRectPath (104 * $s) (78 * $s) (48 * $s) (18 * $s) ([Math]::Max(1.0, 8 * $s))
+    $g.FillPath($wb, $wp)
+    $g.DrawPath($pen, $wp)
+    $wb.Dispose(); $wp.Dispose(); $pen.Dispose()
+
+    # 中央「译」字
+    $font = New-Object System.Drawing.Font($FONT, [float](42 * $s), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
     $sf = New-Object System.Drawing.StringFormat
     $sf.Alignment = [System.Drawing.StringAlignment]::Center
     $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
-    $g.DrawString([string][char]0x8BD1, $font, [System.Drawing.Brushes]::White, $rect, $sf)
-
-    $g.Dispose(); $font.Dispose(); $sf.Dispose(); $path.Dispose(); $brush.Dispose()
-    return $bmp
+    $tr = New-Object System.Drawing.RectangleF((82 * $s), (122 * $s), (92 * $s), (66 * $s))
+    $tb = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 43, 63, 191))
+    $g.DrawString([string][char]0x8BD1, $font, $tb, $tr, $sf)
+    $font.Dispose(); $sf.Dispose(); $tb.Dispose()
 }
 
 $sizes = @(16, 24, 32, 48, 64, 128, 256)
 $pngs = @()
-foreach ($s in $sizes) {
-    $bmp = New-IconBitmap $s
+foreach ($sz in $sizes) {
+    $bmp = New-Object System.Drawing.Bitmap($sz, $sz, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
+    Draw-Icon $g $sz
+    $g.Dispose()
     $ms = New-Object System.IO.MemoryStream
     $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
     $pngs += ,([byte[]]$ms.ToArray())
@@ -50,27 +66,16 @@ foreach ($s in $sizes) {
 
 $fs = [System.IO.File]::Create($outIco)
 $bw = New-Object System.IO.BinaryWriter($fs)
-$bw.Write([uint16]0)
-$bw.Write([uint16]1)
-$bw.Write([uint16]$sizes.Count)
-
+$bw.Write([uint16]0); $bw.Write([uint16]1); $bw.Write([uint16]$sizes.Count)
 $offset = 6 + 16 * $sizes.Count
 for ($i = 0; $i -lt $sizes.Count; $i++) {
-    $s = $sizes[$i]
-    $len = $pngs[$i].Length
-    $w = if ($s -ge 256) { 0 } else { $s }
-    $h = if ($s -ge 256) { 0 } else { $s }
-    $bw.Write([byte]$w)
-    $bw.Write([byte]$h)
-    $bw.Write([byte]0)
-    $bw.Write([byte]0)
-    $bw.Write([uint16]1)
-    $bw.Write([uint16]32)
-    $bw.Write([uint32]$len)
-    $bw.Write([uint32]$offset)
+    $sz = $sizes[$i]; $len = $pngs[$i].Length
+    $w = if ($sz -ge 256) { 0 } else { $sz }
+    $h = if ($sz -ge 256) { 0 } else { $sz }
+    $bw.Write([byte]$w); $bw.Write([byte]$h); $bw.Write([byte]0); $bw.Write([byte]0)
+    $bw.Write([uint16]1); $bw.Write([uint16]32); $bw.Write([uint32]$len); $bw.Write([uint32]$offset)
     $offset += $len
 }
 foreach ($p in $pngs) { $bw.Write($p) }
 $bw.Flush(); $bw.Dispose(); $fs.Dispose()
-
 Write-Output "Wrote $outIco ($((Get-Item $outIco).Length) bytes, $($sizes.Count) sizes)"
